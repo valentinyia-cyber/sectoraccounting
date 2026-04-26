@@ -9,13 +9,14 @@ Construct the PLD2023 sectoral development accounting numbers used in
 sector_development_accounting01/02.tex.
 
 The script can live outside the data folder. It reads data from the
-SectorAccounting Dropbox folder and writes compact CSV outputs to
-Data/Todd/output.
+SectorAccounting Dropbox folder and writes compact CSV outputs to Data.
 
 Outputs:
   table1_pld2023_gaps.csv
   table2_hc_nonagriculture.csv
+  table2_mexico_table2_overall.csv
   table2_mexico_departure_sector.csv
+  table2_mexico_pldppp.csv
   exchange_rate_pwt71_pld2023_comparison.csv
 */
 
@@ -26,14 +27,13 @@ if _rc {
 }
 local data "`sectoraccounting'/Data"
 local todd "`data'/Todd"
-local out "`todd'/output"
+local out "`data'"
 
 capture confirm file "`data'/pld2023_dataset-wide-aggregates.dta"
 if _rc {
 	di as error "Could not locate the SectorAccounting data folder."
 	exit 601
 }
-capture mkdir "`out'"
 
 *******************************************************************************
 * 1. PWT 7.1 aggregate PPP and GDP-per-worker bins
@@ -93,6 +93,10 @@ foreach sec in total agriculture nonagriculture {
 	gen lp_`sec'_gdp71 = 1000 * va_`sec' / ppp71 / emp_`sec'
 	egen lp_`sec'_usa = max(lp_`sec'_gdp71 * (countrycode == "USA"))
 	gen glp_`sec'_gdp71 = lp_`sec'_usa / lp_`sec'_gdp71
+
+	gen lp_`sec'_pldppp = 1000 * va_`sec' / ppp_va_`sec' / emp_`sec'
+	egen lp_`sec'_pldppp_usa = max(lp_`sec'_pldppp * (countrycode == "USA"))
+	gen glp_`sec'_pldppp = lp_`sec'_pldppp_usa / lp_`sec'_pldppp
 }
 
 gen emp_nonagriculture_share = emp_nonagriculture / emp_total
@@ -172,6 +176,28 @@ preserve
 	save `mexico_lp'
 restore
 
+preserve
+	keep if countrycode == "MEX"
+	local mex_ppp_adjust = ln(ppp_va_total / ppp71)
+	local mex_lp_total_pldppp = glp_total_pldppp
+	keep countrycode glp_agriculture_pldppp glp_nonagriculture_pldppp emp_agriculture_share emp_nonagriculture_share
+	gen oldagdum = 0
+	gen lp_gain_pldppp = glp_nonagriculture_pldppp
+	gen employment_share = emp_nonagriculture_share
+	tempfile mexico_nonag_pldppp
+	save `mexico_nonag_pldppp'
+
+	replace oldagdum = 1
+	replace lp_gain_pldppp = glp_agriculture_pldppp
+	replace employment_share = emp_agriculture_share
+	keep oldagdum lp_gain_pldppp employment_share
+	append using `mexico_nonag_pldppp'
+	keep oldagdum lp_gain_pldppp employment_share
+	duplicates drop
+	tempfile mexico_lp_pldppp
+	save `mexico_lp_pldppp'
+restore
+
 use "`todd'/temp/mmp_lamp.dta", clear
 keep if iso == "MEX"
 
@@ -180,6 +206,62 @@ capture confirm variable weight
 if !_rc {
 	local wt [aw=weight]
 }
+
+preserve
+	collapse (mean) loggdp2005 meanpre = oldlogwage meanpost = newlogwage meandiff = diff ///
+		gdpgap = gdp2005 (count) num = diff `wt'
+	gen sample = "Mexican MP"
+	gen theta_hs = 1 - meandiff / loggdp2005
+	replace meanpre = exp(meanpre)
+	replace meanpost = exp(meanpost)
+	replace meandiff = exp(meandiff)
+	keep sample num meanpre meanpost meandiff gdpgap theta_hs
+	export delimited sample num meanpre meanpost meandiff gdpgap theta_hs ///
+		using "`out'/table2_mexico_table2_overall.csv", replace
+	list sample num meanpre meanpost meandiff gdpgap theta_hs, noobs abbreviate(24)
+restore
+
+preserve
+	gen oldlogwage_pldppp = oldlogwage - `mex_ppp_adjust'
+	gen diff_pldppp = diff + `mex_ppp_adjust'
+
+	collapse (mean) meanpre = oldlogwage_pldppp meanpost = newlogwage meandiff = diff_pldppp ///
+		(count) num = diff_pldppp `wt'
+	gen row = "Aggregate"
+	gen oldagdum = .
+	gen wage_gain = exp(meandiff)
+	gen pre_wage = exp(meanpre)
+	gen post_wage = exp(meanpost)
+	gen lp_gain = `mex_lp_total_pldppp'
+	gen theta_mexico = 1 - ln(wage_gain) / ln(lp_gain)
+	gen employment_share = 1
+	tempfile mexico_aggregate_pldppp
+	save `mexico_aggregate_pldppp'
+restore
+
+preserve
+	gen oldlogwage_pldppp = oldlogwage - `mex_ppp_adjust'
+	gen diff_pldppp = diff + `mex_ppp_adjust'
+
+	collapse (mean) meanpre = oldlogwage_pldppp meanpost = newlogwage meandiff = diff_pldppp ///
+		(count) num = diff_pldppp `wt', by(oldagdum)
+	gen wage_gain = exp(meandiff)
+	gen pre_wage = exp(meanpre)
+	gen post_wage = exp(meanpost)
+	merge 1:1 oldagdum using `mexico_lp_pldppp', nogen keep(3)
+	rename lp_gain_pldppp lp_gain
+
+	gen row = "Non-agriculture" if oldagdum == 0
+	replace row = "Agriculture" if oldagdum == 1
+	gen theta_mexico = 1 - ln(wage_gain) / ln(lp_gain)
+
+	append using `mexico_aggregate_pldppp'
+	gen ppp_basis = "PLD2023 aggregate PPP for wage gains; PLD2023 sector PPPs for LP gains"
+	sort oldagdum
+	export delimited row oldagdum num pre_wage post_wage wage_gain lp_gain theta_mexico employment_share ppp_basis ///
+		using "`out'/table2_mexico_pldppp.csv", replace
+	list row num wage_gain lp_gain theta_mexico employment_share, noobs abbreviate(24)
+restore
 
 collapse (mean) meanpre = oldlogwage meanpost = newlogwage meandiff = diff ///
 	(count) num = diff `wt', by(oldagdum)

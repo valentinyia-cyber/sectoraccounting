@@ -11,8 +11,8 @@ Harvard Dataverse bundle. The script can live outside the data folder; it
 looks for the SectorAccounting data in Dropbox.
 
 Outputs:
-  Data/Todd/output/mexico_public_overall.csv
-  Data/Todd/output/mexico_public_sector_wage_gains.csv
+  Data/mexico_public_overall.csv
+  Data/mexico_public_sector_wage_gains.csv
 
 Notes:
 1. The public MMP/LAMP workbook already contains the MATLAB-generated
@@ -36,6 +36,7 @@ if _rc {
 	local sectoraccounting "/Users/akos/Dropbox/AkosBertRichard/SectorAccounting"
 }
 local todd "`sectoraccounting'/Data/Todd"
+local out "`sectoraccounting'/Data"
 capture confirm file "`todd'/nis.do"
 if _rc {
 	di as error "Could not locate the Todd replication folder. Edit local todd at the top of this file."
@@ -383,7 +384,7 @@ preserve
 	gen sample = "Mexican MP"
 
 	order sample pre_mean post_mean gain_ratio_of_means gain_mean pre_geo post_geo gain_geo gdpgap num
-	export delimited using "./output/mexico_public_overall.csv", replace
+	export delimited using "`out'/mexico_public_overall.csv", replace
 
 	di as text "Mexico public-sample summary"
 	list sample pre_mean post_mean gain_ratio_of_means gain_mean pre_geo post_geo gain_geo gdpgap num, noobs abbreviate(20)
@@ -419,7 +420,7 @@ preserve
 
 	order sector pre_mean post_mean gain_ratio_of_means gain_mean pre_geo post_geo gain_geo gdpgap num sample_share
 	sort oldagdum
-	export delimited using "./output/mexico_public_sector_wage_gains.csv", replace
+	export delimited using "`out'/mexico_public_sector_wage_gains.csv", replace
 
 	di as text "Mexico public-sample sector summary"
 	list sector pre_mean post_mean gain_ratio_of_means gain_mean pre_geo post_geo gain_geo gdpgap num sample_share, noobs abbreviate(20)

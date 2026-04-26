@@ -14,9 +14,9 @@ SectorAccounting data stay in Dropbox and that Data/Todd/temp/mmp_lamp.dta
 already exists there.
 
 Outputs:
-  Data/Todd/output/mexico_table2_overall.csv
-  Data/Todd/output/mexico_sector_wage_gains.csv
-  Data/Todd/output/mexico_sector_wage_gains_stayers.csv
+  Data/mexico_table2_overall.csv
+  Data/mexico_sector_wage_gains.csv
+  Data/mexico_sector_wage_gains_stayers.csv
 
 Sector split:
   oldagdum = 1 if occGroupLastHomeJob == "Ag"
@@ -31,6 +31,7 @@ if _rc {
 	local sectoraccounting "/Users/akos/Dropbox/AkosBertRichard/SectorAccounting"
 }
 local todd "`sectoraccounting'/Data/Todd"
+local out "`sectoraccounting'/Data"
 capture confirm file "`todd'/temp/mmp_lamp.dta"
 if _rc {
 	di as error "Could not locate `todd'/temp/mmp_lamp.dta."
@@ -60,7 +61,7 @@ preserve
 	replace meandiff = exp(meandiff)
 	keep sample meanpre meanpost meandiff gdpgap hc_share num
 	export delimited sample meanpre meanpost meandiff gdpgap hc_share num ///
-		using "./output/mexico_table2_overall.csv", replace
+		using "`out'/mexico_table2_overall.csv", replace
 	list sample num meanpre meanpost meandiff gdpgap hc_share, noobs abbreviate(20)
 restore
 
@@ -84,7 +85,7 @@ preserve
 	sort oldagdum
 
 	export delimited sector meanpre meanpost meandiff gdpgap hc_share num sample_share oldagdum ///
-		using "./output/mexico_sector_wage_gains.csv", replace
+		using "`out'/mexico_sector_wage_gains.csv", replace
 	list sector num meanpre meanpost meandiff gdpgap hc_share sample_share, noobs abbreviate(20)
 restore
 
@@ -108,6 +109,6 @@ preserve
 	sort oldagdum
 
 	export delimited sector meanpre meanpost meandiff gdpgap hc_share num sample_share oldagdum ///
-		using "./output/mexico_sector_wage_gains_stayers.csv", replace
+		using "`out'/mexico_sector_wage_gains_stayers.csv", replace
 	list sector num meanpre meanpost meandiff gdpgap hc_share sample_share, noobs abbreviate(20)
 restore
